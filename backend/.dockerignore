@@ -1,0 +1,12 @@
+*
+!requirements.txt
+!alembic.ini
+!Dockerfile
+!Dockerfile.render
+!axiom/
+!axiom/**
+!migrations/
+!migrations/**
+**/__pycache__/
+**/*.pyc
+**/.env*
