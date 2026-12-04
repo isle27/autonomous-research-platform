@@ -9,7 +9,13 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 ROOT = Path(__file__).resolve().parents[2]
 
 class StorageNotConfigured(RuntimeError):
-    pass
+    def __init__(self, missing):
+        self.missing = tuple(missing)
+        super().__init__("Set " + " and ".join(self.missing) + " in the backend .env, then restart the API.")
+
+
+class ConfigurationError(Exception):
+    """A configuration failure with a message safe to show in startup logs."""
 
 
 class Settings(BaseSettings):
@@ -31,19 +37,27 @@ class Settings(BaseSettings):
 
     def model_post_init(self, _context):
         if self.dsn and not self.dsn.startswith(("postgresql://", "postgresql+psycopg://")):
-            raise ValueError("DATABASE_URL must be a PostgreSQL connection URL")
+            raise ConfigurationError("DATABASE_URL must be a PostgreSQL connection URL.")
         if self.app_secret_key.get_secret_value() and len(self.app_secret_key.get_secret_value()) < 32:
-            raise ValueError("APP_SECRET_KEY must contain at least 32 characters")
+            raise ConfigurationError("APP_SECRET_KEY must contain at least 32 characters.")
         if self.app_env == "production":
             self.require_storage()
-        if not self.frontend_origin:
-            raise ValueError("FRONTEND_ORIGIN is required")
-        for value in self.frontend_origins:
-            origin = urlsplit(value)
+        for name, value in (("FRONTEND_ORIGIN", self.frontend_origin),
+                            ("CUSTOM_FRONTEND_ORIGIN", self.custom_frontend_origin)):
+            if not value and name == "CUSTOM_FRONTEND_ORIGIN":
+                continue
+            scheme = "an exact HTTPS origin" if self.app_env == "production" else "an exact HTTP or HTTPS origin"
+            error = ConfigurationError(f"{name} must be {scheme} without credentials, path, or trailing slash.")
+            try:
+                origin = urlsplit(value)
+                origin.port  # Reject invalid port numbers as well as invalid URL syntax.
+            except ValueError:
+                raise error from None
             if (origin.scheme not in {"http", "https"} or not origin.hostname or
                     origin.path or origin.query or origin.fragment or origin.username is not None or
+                    any(char.isspace() for char in value) or "?" in value or "#" in value or
                     (self.app_env == "production" and origin.scheme != "https")):
-                raise ValueError("Frontend origins must be exact origins, using HTTPS in production")
+                raise error
 
     @property
     def frontend_origins(self):
@@ -60,9 +74,9 @@ class Settings(BaseSettings):
 
     def require_storage(self):
         missing = [key for key, value in (("DATABASE_URL", self.dsn),
-                   ("APP_SECRET_KEY", self.app_secret_key.get_secret_value())) if not value]
+                   ("APP_SECRET_KEY", self.app_secret_key.get_secret_value())) if not value.strip()]
         if missing:
-            raise StorageNotConfigured("Set " + " and ".join(missing) + " in the backend .env, then restart the API.")
+            raise StorageNotConfigured(missing)
 
 
 @lru_cache

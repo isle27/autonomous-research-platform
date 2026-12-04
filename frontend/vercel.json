@@ -1,6 +1,6 @@
 {
   "rewrites": [
-    { "source": "/api/:path*", "destination": "https://axiom-research-api.onrender.com/:path*" },
+    { "source": "/api/:path*", "destination": "https://autonomous-research-platform-v56c.onrender.com/:path*" },
     { "source": "/(.*)", "destination": "/index.html" }
   ]
 }

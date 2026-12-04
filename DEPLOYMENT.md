@@ -127,7 +127,7 @@ Create a Hobby project for the same repo with **Vite**, root `frontend`, product
 VITE_API_URL=/api
 ```
 
-The external rewrite in `frontend/vercel.json` forwards `/api/*` to Render before the SPA fallback. This gives the browser a same-origin API and preserves its existing Secure, HttpOnly, SameSite=Lax session cookie. Leave preview environments disconnected from production unless you explicitly configure a trusted preview origin. Put only public configuration in Vercel. The current SSE endpoint closes after about 90 seconds; the browser reconnects and the workspace polls when streaming is unavailable. Verify that both work through the deployed rewrite. [Vercel external rewrites](https://vercel.com/docs/routing/rewrites) · [Vercel proxy limits](https://vercel.com/docs/limits)
+The external rewrite in `frontend/vercel.json` forwards `/api/*` to `https://autonomous-research-platform-v56c.onrender.com` before the SPA fallback. This gives the browser a same-origin API and preserves its existing Secure, HttpOnly, SameSite=Lax session cookie. Leave preview environments disconnected from production unless you explicitly configure a trusted preview origin. Put only public configuration in Vercel. The current SSE endpoint closes after about 90 seconds; the browser reconnects and the workspace polls when streaming is unavailable. Verify that both work through the deployed rewrite. [Vercel external rewrites](https://vercel.com/docs/routing/rewrites) · [Vercel proxy limits](https://vercel.com/docs/limits)
 
 ## 4. Validate before publishing
 
@@ -164,7 +164,8 @@ To check recovery in the disposable environment, stop any other worker using the
 
 ### Troubleshooting
 
-- **Cold start or 503** — Check Render logs and `/healthz`, then `/ready`. A failed startup points to production environment validation, the direct Neon connection, TLS, or permissions in `axiom_research`. Keep the Alembic revision table and LangGraph version tables intact.
+- **Invalid Render configuration** — Read the setting named in the startup log and correct it under **Environment**. Enter just the value in each field. For `DATABASE_URL`, copy the direct Neon URI with pooling off and TLS on. Omit any surrounding quotes or the `psql` command shown by Neon. For `FRONTEND_ORIGIN`, use the exact Vercel HTTPS origin without a trailing slash. For `SEARXNG_BASE_URL`, use the public HTTPS gateway rather than the local SearXNG listener. Set the matching `SEARXNG_BEARER_TOKEN` separately. Leave `PORT` unset on Render.
+- **Cold start or 503** — Check Render logs and `/healthz`, then `/ready`. If configuration validation passes but database startup fails, check Neon connectivity and permissions in `axiom_research`. Keep the Alembic revision table and LangGraph version tables intact.
 - **Sign-in loops or 403** — Check the app’s browser requests go to `/api` on the Vercel origin and that the exact origin is configured in Render. Check the response sets the Secure session cookie and the next `/api/me` request sends it. Never expose the key or loosen the cookie policy to work around a wrong upstream URL.
 - **Search unavailable** — Check the SearXNG host, Caddy, Funnel, token, JSON output, and upstream engines in that order. Keep the search host available for discovery. A failed search is reported in the workflow.
 - **Inference paused** — Check the free catalog, Settings quota, and project trace. Resume from the checkpoint after the recorded retry time or once a verified free model is available.
