@@ -162,7 +162,9 @@ def test_guard_rejects_unauthorized_requests(monkeypatch):
     monkeypatch.setenv("CUSTOM_FRONTEND_ORIGIN", " https://Research.Example.org:443/, https://www.research.example.org ")
     settings.cache_clear()
     with TestClient(create_app()) as client:
-        assert client.get("/projects").status_code == 401
+        for path in ("/me", "/projects", "/metrics", "/projects/private-project",
+                     "/projects/private-project/events", "/projects/private-project/export/pdf"):
+            assert client.get(path).status_code == 401
         assert client.post("/projects", json={}).status_code == 403
         for origin in ("https://research.example.org", "https://www.research.example.org"):
             assert client.post("/projects", json={}, headers={"Origin": origin}).status_code == 401

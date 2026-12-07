@@ -25,12 +25,25 @@ function ThemeButton({ dark, pending, onToggle }: { dark: boolean; pending: bool
   </button>
 }
 
-function Authentication({ onSuccess, connecting, connectionError, onRetry }: {
-  onSuccess: () => Promise<void>
+function CheckingSession({ error, connecting, offline, onRetry }: {
+  error: unknown
   connecting: boolean
-  connectionError: unknown
+  offline: boolean
   onRetry: () => void
 }) {
+  return <main className="auth-scene">
+    <header><Brand/></header>
+    <FlowField variant="auth"/>
+    <section className="auth-entry"><div className="auth-inner">
+      <h1>Checking your session</h1>
+      {offline ? <p role="status">Waiting for an internet connection.</p> :
+        connecting || !error ? <p role="status">Connecting to the research backend. After inactivity, this can take about a minute.</p> :
+          <><ErrorText error={error}/><button className="text-button" onClick={onRetry}>Retry connection</button></>}
+    </div></section>
+  </main>
+}
+
+function Authentication({ onSuccess }: { onSuccess: () => Promise<void> }) {
   const [register, setRegister] = useState(false)
   const [error, setError] = useState<unknown>()
   const [busy, setBusy] = useState(false)
@@ -41,14 +54,8 @@ function Authentication({ onSuccess, connecting, connectionError, onRetry }: {
       {DESIGN_PREVIEW && <a className="text-button" href="/">Back to design preview</a>}
       <h1>{register ? 'Create your account' : 'Welcome to Axiom'}</h1>
       <p>{register ? 'Open a private research workspace.' : 'Sign in to access your research workspace.'}</p>
-      {connecting && <p className="field-note" role="status">Connecting to the research backend. After inactivity, this can take about a minute.</p>}
-      {!connecting && Boolean(connectionError) && <>
-        <ErrorText error={connectionError}/>
-        <button className="text-button" onClick={onRetry}>Retry connection</button>
-      </>}
       <form onSubmit={async event => {
         event.preventDefault()
-        if (connecting || connectionError) return
         const form = new FormData(event.currentTarget)
         setBusy(true); setError(undefined)
         try {
@@ -61,7 +68,7 @@ function Authentication({ onSuccess, connecting, connectionError, onRetry }: {
         <label>Password<input type="password" name="password" required minLength={10} maxLength={128}
           autoComplete={register ? 'new-password' : 'current-password'} placeholder="At least 10 characters"/></label>
         <ErrorText error={error}/>
-        <button className="button primary" disabled={busy || connecting || Boolean(connectionError)}>{busy ? 'Connecting…' : register ? 'Create account' : 'Sign in'}</button>
+        <button className="button primary" disabled={busy}>{busy ? 'Connecting…' : register ? 'Create account' : 'Sign in'}</button>
       </form>
       <p className="auth-switch">{register ? 'Already have an account?' : 'New to Axiom?'} <button className="text-button" onClick={() => { setRegister(!register); setError(undefined) }}>{register ? 'Sign in' : 'Create an account'}</button></p>
     </div></section>
@@ -70,7 +77,28 @@ function Authentication({ onSuccess, connecting, connectionError, onRetry }: {
 
 function App() {
   const client = useQueryClient()
-  const account = useQuery({ queryKey: ['me'], queryFn: () => request<Account>('/me') })
+  const account = useQuery({
+    queryKey: ['me'],
+    queryFn: async () => {
+      try {
+        return await request<Account>('/me')
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 401) return null
+        throw error
+      }
+    },
+    retry: (attempt, error) => attempt < 1 &&
+      (!(error instanceof ApiError) || [502, 503, 504].includes(error.status)),
+    retryDelay: 2000,
+  })
+  const currentAccount = account.data
+  const authState = currentAccount === undefined ? 'checking' : currentAccount === null ? 'unauthenticated' : 'authenticated'
+  useEffect(() => {
+    if (authState === 'unauthenticated') {
+      client.removeQueries({ predicate: query => query.queryKey[0] !== 'me' })
+      client.getMutationCache().clear()
+    }
+  }, [authState, client])
   const location = useLocation()
   const navigate = useNavigate()
   const [menu, setMenu] = useState(false)
@@ -139,20 +167,18 @@ function App() {
       client.setQueryData<Account | null>(['me'], previous => previous ? { ...previous, preferences } : previous)
     } catch (err) { setError(err) } finally { setSavingTheme(false) }
   }}/>
-  if (!account.data || (account.error instanceof ApiError && account.error.status === 401)) {
-    const signedOut = account.data === null || (account.error instanceof ApiError && account.error.status === 401)
-    return <Authentication
-      connecting={account.isFetching}
-      connectionError={signedOut ? undefined : account.error}
-      onRetry={() => void account.refetch()}
-      onSuccess={async () => {
-        const result = await account.refetch()
-        if (result.error) throw result.error
-        if (location.pathname === '/sign-in') navigate('/', { replace: true })
-      }}
-    />
+  if (currentAccount === undefined) {
+    return <CheckingSession error={account.error} connecting={account.isFetching}
+      offline={account.isPaused} onRetry={() => void account.refetch()}/>
   }
-  const currentAccount = account.data
+  if (currentAccount === null) {
+    return <Authentication onSuccess={async () => {
+      const result = await account.refetch()
+      if (result.error) throw result.error
+      if (!result.data) throw new Error('The session could not be established. Please sign in again.')
+      if (location.pathname === '/sign-in') navigate('/', { replace: true })
+    }}/>
+  }
   return <MotionConfig reducedMotion={reduce ? 'always' : 'user'}><LazyMotion features={domAnimation}>
     <a className="skip" href="#main">Skip to content</a><div className="shell">
       <header className={'masthead ' + (menu ? 'open' : '')}>

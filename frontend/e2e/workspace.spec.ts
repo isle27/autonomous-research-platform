@@ -135,6 +135,9 @@ test('registration, project creation, plan editing, evidence, report, export and
   await expect(page.getByRole('heading', { name: 'Welcome to Axiom' })).toBeVisible()
   await page.goBack()
   await expect(page.getByRole('heading', { name: 'Welcome to Axiom' })).toBeVisible()
+  await page.goto('/research/test-project')
+  await expect(page.getByRole('heading', { name: 'Welcome to Axiom' })).toBeVisible()
+  await expect(page.getByRole('navigation', { name: 'Main navigation' })).toHaveCount(0)
   await expect(page.getByRole('navigation', { name: 'Main navigation' })).toHaveCount(0)
 })
 
@@ -309,24 +312,64 @@ test('desktop overview renders without horizontal overflow and profiles ambient 
 })
 
 
-test('shows sign-in and backend status immediately and supports reconnecting', async ({ page }) => {
+test('keeps the sign-in form hidden through a cold start and enables it after a confirmed 401', async ({ page }) => {
   let completeFirstRequest!: () => void
   const firstRequest = new Promise<void>(resolve => { completeFirstRequest = resolve })
   let requests = 0
   await page.route('**/me', async route => {
     requests += 1
-    if (requests === 1) {
-      await firstRequest
-      return respond(route, { detail: 'Backend unavailable' }, 503)
-    }
+    if (requests === 1) await firstRequest
+    if (requests <= 2) return respond(route, { detail: 'Backend unavailable' }, 503)
     return respond(route, { detail: 'Sign in to continue.' }, 401)
   })
   await page.goto('/')
-  await expect(page.getByRole('heading', { name: 'Welcome to Axiom' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Checking your session' })).toBeVisible()
   await expect(page.getByRole('status')).toContainText('Connecting to the research backend')
-  await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeDisabled()
+  await expect(page.getByLabel('Email address')).toHaveCount(0)
   completeFirstRequest()
-  await expect(page.getByText('Backend unavailable')).toBeVisible()
+  await expect(page.getByRole('alert')).toHaveText('Backend unavailable')
+  await expect(page.getByLabel('Email address')).toHaveCount(0)
   await page.getByRole('button', { name: 'Retry connection' }).click()
+  await expect(page.getByRole('heading', { name: 'Welcome to Axiom' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeEnabled()
 })
+
+test('returning users reach the dashboard without mounting the sign-in form', async ({ page }) => {
+  await installApi(page)
+  let completeSessionCheck!: () => void
+  const sessionCheck = new Promise<void>(resolve => { completeSessionCheck = resolve })
+  await page.route('**/me', async route => {
+    await sessionCheck
+    await route.fallback()
+  })
+  await page.goto('/')
+  await expect(page.getByRole('heading', { name: 'Checking your session' })).toBeVisible()
+  await expect(page.getByLabel('Email address')).toHaveCount(0)
+  await expect(page.getByRole('navigation', { name: 'Main navigation' })).toHaveCount(0)
+  completeSessionCheck()
+  await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible()
+  await expect(page.getByLabel('Email address')).toHaveCount(0)
+})
+
+for (const expired of [false, true]) {
+  test(`blocks private research for a ${expired ? 'returning user with an expired session' : 'fresh visitor'}`, async ({ page }) => {
+    await installApi(page, expired, true)
+    const privateRequests: string[] = []
+    page.on('request', request => {
+      if (/\/projects(?:\/|$)/.test(new URL(request.url()).pathname)) privateRequests.push(request.url())
+    })
+    if (expired) {
+      await page.goto('/research/test-project')
+      await expect(page.getByRole('heading', { name: 'Archive lighting benchmark' })).toBeVisible()
+      await page.route('**/me', route => respond(route, { detail: 'Your session has expired.' }, 401))
+      privateRequests.length = 0
+      await page.reload()
+    } else {
+      await page.goto('/research/test-project')
+    }
+    await expect(page.getByRole('heading', { name: 'Welcome to Axiom' })).toBeVisible()
+    await expect(page.getByRole('navigation', { name: 'Main navigation' })).toHaveCount(0)
+    await expect(page.getByRole('heading', { name: 'Archive lighting benchmark' })).toHaveCount(0)
+    expect(privateRequests).toEqual([])
+  })
+}
