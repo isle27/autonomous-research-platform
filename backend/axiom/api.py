@@ -11,7 +11,6 @@ from contextlib import asynccontextmanager
 from threading import BoundedSemaphore, Event, Thread
 from uuid import uuid4
 
-import httpx
 from anyio.to_thread import current_default_thread_limiter
 from argon2 import PasswordHasher
 from argon2.exceptions import VerificationError
@@ -25,7 +24,7 @@ from sqlalchemy import delete, func, select, text, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import SQLAlchemyError
 
-from . import fixture, openrouter, quota, reporting
+from . import fixture, openrouter, quota, reporting, tools
 from .config import StorageNotConfigured, settings
 from .contracts import LIMITS, Plan, Preferences, ResearchInput, Short
 from .db import artifacts, datasets, engine, evaluations, event, events, projects
@@ -249,13 +248,6 @@ def create_app(embed_worker=False):
 
     @app.get("/health")
     def health(account=Depends(user)):
-        def test(url, **kwargs):
-            try:
-                with httpx.Client(timeout=3, trust_env=False) as client:
-                    return client.get(url, **kwargs).status_code == 200
-            except httpx.HTTPError:
-                return False
-
         from concurrent.futures import ThreadPoolExecutor
 
         with engine().connect() as conn:
@@ -270,10 +262,11 @@ def create_app(embed_worker=False):
             usage = quota.snapshot(conn, config, account["id"])
         with ThreadPoolExecutor(max_workers=2) as pool:
             inference = pool.submit(openrouter.connectivity, config)
-            search = pool.submit(test, config.searxng_base_url.rstrip("/") + "/search",
-                                 params={"q": "SearXNG", "format": "json"}, headers=config.searxng_headers)
+            search = pool.submit(tools.search_connectivity, config)
             connected, reason, available = inference.result()
-            return {"database": True, "worker": worker, "openrouter": connected, "search": search.result(),
+            search_connected, search_message = search.result()
+            return {"database": True, "worker": worker, "openrouter": connected, "search": search_connected,
+                    "search_message": search_message,
                     "inference_message": reason, "available_models": available,
                     "models": openrouter.configured_models(config), "quota": usage,
                     "input_byte_limit": openrouter.INPUT_BYTES, "timeout_seconds": config.openrouter_timeout_seconds}

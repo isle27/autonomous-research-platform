@@ -29,8 +29,7 @@ class Settings(BaseSettings):
     openrouter_user_daily_limit: int = Field(12, ge=1, le=50)
     openrouter_global_daily_limit: int = Field(45, ge=1, le=50)
     openrouter_timeout_seconds: int = Field(90, ge=10, le=180)
-    searxng_base_url: str = "http://localhost:8080"
-    searxng_bearer_token: SecretStr = SecretStr("")
+    keenable_api_key: SecretStr = SecretStr("")
     app_env: Literal["development", "production"] = "development"
     frontend_origin: str = "http://localhost:5173"
     custom_frontend_origin: str = ""
@@ -42,31 +41,40 @@ class Settings(BaseSettings):
             raise ConfigurationError("APP_SECRET_KEY must contain at least 32 characters.")
         if self.app_env == "production":
             self.require_storage()
-        for name, value in (("FRONTEND_ORIGIN", self.frontend_origin),
-                            ("CUSTOM_FRONTEND_ORIGIN", self.custom_frontend_origin)):
+        custom = self.custom_frontend_origin.split(",") if self.custom_frontend_origin else [""]
+        for name, value in [("FRONTEND_ORIGIN", self.frontend_origin),
+                            *(("CUSTOM_FRONTEND_ORIGIN", item) for item in custom)]:
+            value = value.strip()
             if not value and name == "CUSTOM_FRONTEND_ORIGIN":
                 continue
             scheme = "an exact HTTPS origin" if self.app_env == "production" else "an exact HTTP or HTTPS origin"
-            error = ConfigurationError(f"{name} must be {scheme} without credentials, path, or trailing slash.")
+            error = ConfigurationError(f"{name} must be {scheme} without credentials, a path, query, or fragment.")
             try:
                 origin = urlsplit(value)
-                origin.port  # Reject invalid port numbers as well as invalid URL syntax.
+                port = origin.port
             except ValueError:
                 raise error from None
-            if (origin.scheme not in {"http", "https"} or not origin.hostname or
-                    origin.path or origin.query or origin.fragment or origin.username is not None or
-                    any(char.isspace() for char in value) or "?" in value or "#" in value or
+            if (origin.scheme not in {"http", "https"} or not origin.hostname or port == 0 or
+                    origin.path not in {"", "/"} or origin.query or origin.fragment or origin.username is not None or
+                    any(char.isspace() or ord(char) < 32 for char in value) or
+                    any(marker in value for marker in ("?", "#", "\\")) or
                     (self.app_env == "production" and origin.scheme != "https")):
                 raise error
 
     @property
     def frontend_origins(self):
-        return tuple(dict.fromkeys(filter(None, (self.frontend_origin, self.custom_frontend_origin))))
-
-    @property
-    def searxng_headers(self):
-        token = self.searxng_bearer_token.get_secret_value()
-        return {"Authorization": "Bearer " + token} if token else {}
+        origins = []
+        for value in (self.frontend_origin, *self.custom_frontend_origin.split(",")):
+            if not value.strip():
+                continue
+            origin = urlsplit(value.strip())
+            host = origin.hostname.encode("idna").decode("ascii")
+            if ":" in host:
+                host = f"[{host}]"
+            default_port = 443 if origin.scheme == "https" else 80
+            port = f":{origin.port}" if origin.port not in {None, default_port} else ""
+            origins.append(f"{origin.scheme}://{host}{port}")
+        return tuple(dict.fromkeys(origins))
 
     @property
     def dsn(self):

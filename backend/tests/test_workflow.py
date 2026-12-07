@@ -122,7 +122,7 @@ def test_failed_discovery_keeps_supplied_urls(monkeypatch):
     from axiom.workflow import discover
 
     def unavailable(*_args):
-        raise ValueError("search unreachable")
+        raise tools.SearchUnavailable("The Keenable search allowance is exhausted.")
 
     monkeypatch.setattr(tools, "search", unavailable)
     monkeypatch.setattr(tools, "retrieve", lambda url: (url, {
@@ -130,9 +130,10 @@ def test_failed_discovery_keeps_supplied_urls(monkeypatch):
     }))
     url = "https://example.org/provided"
     state = initial(fixture=False, web_search=True, urls=[url], plan={"queries": ["archive"]})
-    result = discover(state, Runtime(SimpleNamespace(searxng_base_url="http://search")))
+    result = discover(state, Runtime(SimpleNamespace()))
     assert result["sources"][0]["url"] == url
     assert result["failures"][0]["target"] == "archive"
+    assert "allowance is exhausted" in result["failures"][0]["reason"]
 
 
 def test_refinement_and_safe_failure(monkeypatch):
@@ -140,7 +141,7 @@ def test_refinement_and_safe_failure(monkeypatch):
     # Isolated provider boundary; the real graph still decides whether to refine.
     monkeypatch.setattr(tools, "search", lambda *_: [])
     config = {"configurable": {"thread_id": "refinement"}}
-    runtime = Runtime(SimpleNamespace(searxng_base_url="http://search"))
+    runtime = Runtime(SimpleNamespace())
     monkeypatch.setattr(runtime, "generate", lambda *_: {"scope": "Scope", "queries": ["keyword"], "questions": ["Question"]})
     graph = build_graph(InMemorySaver(), runtime)
     first = graph.invoke(initial(depth="standard", fixture=False, web_search=True), config)
@@ -158,10 +159,17 @@ def test_guard_rejects_unauthorized_requests(monkeypatch):
     monkeypatch.setenv("DATABASE_URL", "postgresql://dev@localhost/unused")
     monkeypatch.setenv("APP_SECRET_KEY", "test-environment-key-that-is-long-enough")
     monkeypatch.setenv("FRONTEND_ORIGIN", "http://localhost:5173")
+    monkeypatch.setenv("CUSTOM_FRONTEND_ORIGIN", " https://Research.Example.org:443/, https://www.research.example.org ")
     settings.cache_clear()
     with TestClient(create_app()) as client:
         assert client.get("/projects").status_code == 401
         assert client.post("/projects", json={}).status_code == 403
+        for origin in ("https://research.example.org", "https://www.research.example.org"):
+            assert client.post("/projects", json={}, headers={"Origin": origin}).status_code == 401
+        for origin in ("null", "https://research.example.org.evil.test", "http://research.example.org"):
+            assert client.post("/projects", json={}, headers={
+                "Origin": origin, "X-Forwarded-Host": "research.example.org",
+            }).status_code == 403
         assert client.post("/projects", content="a" * 33000,
                            headers={"Origin": "http://localhost:5173"}).status_code == 413
         assert client.post("/auth/register", json={"email": "", "password": "short"},

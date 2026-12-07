@@ -45,8 +45,7 @@ def render_environment(monkeypatch):
         "frontend_origin": "https://frontend.example.org",
         "custom_frontend_origin": "",
         "openrouter_api_key": "private-openrouter-marker",
-        "searxng_base_url": "https://search.example.org",
-        "searxng_bearer_token": "private-search-marker",
+        "keenable_api_key": "private-search-marker",
     }
     monkeypatch.setattr(render, "settings", lambda: Settings(_env_file=None, **values))
     monkeypatch.delenv("PORT", raising=False)
@@ -58,8 +57,8 @@ def render_environment(monkeypatch):
     ("database_schema", "public", "DATABASE_SCHEMA must be axiom_research"),
     ("app_secret_key", "", "APP_SECRET_KEY"),
     ("app_secret_key", "private-short-marker", "APP_SECRET_KEY must contain at least 32 characters"),
-    ("frontend_origin", "https://frontend.example.org/", "FRONTEND_ORIGIN must be an exact HTTPS origin"),
-    ("custom_frontend_origin", "https://127.0.0.1", "CUSTOM_FRONTEND_ORIGIN must be a publicly reachable"),
+    ("frontend_origin", "https://frontend.example.org/api", "FRONTEND_ORIGIN must be an exact HTTPS origin"),
+    ("custom_frontend_origin", "https://127.0.0.1", "FRONTEND_ORIGIN and CUSTOM_FRONTEND_ORIGIN must use public HTTPS"),
     ("custom_frontend_origin", "https://[private-origin-marker", "CUSTOM_FRONTEND_ORIGIN must be an exact HTTPS origin"),
     ("database_url", "postgresql://test:private-db-marker@neon-pooler.neon.tech/db?sslmode=require",
      "DATABASE_URL must use a single direct Neon endpoint"),
@@ -69,8 +68,8 @@ def render_environment(monkeypatch):
     ("openrouter_model", "private-model-marker", "OPENROUTER_MODEL must be an OpenRouter model ID ending in :free"),
     ("openrouter_global_daily_limit", "private-limit-marker", "OPENROUTER_GLOBAL_DAILY_LIMIT must be an integer"),
     ("openrouter_api_key", "", "OPENROUTER_API_KEY is required"),
-    ("searxng_base_url", "http://localhost:8080", "SEARXNG_BASE_URL must be the public HTTPS"),
-    ("searxng_bearer_token", "private-token-marker ", "SEARXNG_BEARER_TOKEN must contain"),
+    ("keenable_api_key", "", "KEENABLE_API_KEY is required"),
+    ("keenable_api_key", "private-token-marker ", "KEENABLE_API_KEY is required"),
 ])
 def test_render_reports_invalid_setting_without_echoing_values(monkeypatch, render_environment, field, value, expected):
     render_environment[field] = value

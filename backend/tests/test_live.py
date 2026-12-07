@@ -68,7 +68,7 @@ def test_live_research_workflow():
                        for event in project["events"])
             assert any(event["kind"] == "tool_completed" for event in project["events"])
             if discovery:
-                assert any(event["kind"] == "tool_completed" and event["data"].get("name") == "searxng.search"
+                assert any(event["kind"] == "tool_completed" and event["data"].get("name") == "keenable.search"
                            for event in project["events"])
             assert client.get(path + "/export/pdf").content.startswith(b"%PDF")
         finally:

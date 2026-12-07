@@ -11,11 +11,9 @@
 - [x] Run the offline fixture suite, production build and browser tests, and inspect light, dark, and approval screenshots.
 - [x] Verify generated Alembic SQL names only the application schema.
 - [x] Retrieve and verify readable extraction from a live public HTTPS source.
-- [x] Start self-hosted SearXNG, verify JSON discovery through Axiom, and extract two returned public sources.
-- [x] Verify the live API reports Neon, the worker, and SearXNG before the inference provider switch connected.
+- [x] Verify authenticated Keenable discovery returns source URLs for Axiom to fetch and extract.
 - [x] Resume an existing timed-out job at its analysis checkpoint and verify the citation-backed report.
 - [ ] Apply migrations and run durable persistence checks against the configured Neon database.
-- [ ] Run the complete live flow against an authenticated free OpenRouter model and SearXNG.
 - [x] Enforce explicitly free OpenRouter routing and durable shared and per-user quotas.
 - [ ] Verify the self-hosted HTTPS API and Vercel cookie/SSE behavior on the deployment origins.
 

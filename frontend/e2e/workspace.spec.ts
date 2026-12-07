@@ -104,7 +104,10 @@ test('registration, project creation, plan editing, evidence, report, export and
   await page.getByRole('button', { name: 'Create account' }).click()
   await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible()
   await page.getByRole('link', { name: 'New research' }).click()
-  await page.getByLabel('Research objective').fill('Archive lighting benchmark')
+  await expect(page.getByRole('heading', { name: 'New research' })).toBeVisible()
+  const objectiveField = page.getByLabel('Research objective')
+  await objectiveField.pressSequentially('Archive lighting benchmark')
+  await expect(objectiveField).toHaveValue('Archive lighting benchmark')
   await page.getByRole('button', { name: 'Generate plan' }).click()
   await expect(page.getByRole('heading', { name: 'Review the research plan' })).toBeVisible()
   if (process.env.AXIOM_CAPTURE) await page.screenshot({ path: '../docs/screenshots/workspace-approval.png', fullPage: true })
@@ -305,3 +308,25 @@ test('desktop overview renders without horizontal overflow and profiles ambient 
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1440)
 })
 
+
+test('shows sign-in and backend status immediately and supports reconnecting', async ({ page }) => {
+  let completeFirstRequest!: () => void
+  const firstRequest = new Promise<void>(resolve => { completeFirstRequest = resolve })
+  let requests = 0
+  await page.route('**/me', async route => {
+    requests += 1
+    if (requests === 1) {
+      await firstRequest
+      return respond(route, { detail: 'Backend unavailable' }, 503)
+    }
+    return respond(route, { detail: 'Sign in to continue.' }, 401)
+  })
+  await page.goto('/')
+  await expect(page.getByRole('heading', { name: 'Welcome to Axiom' })).toBeVisible()
+  await expect(page.getByRole('status')).toContainText('Connecting to the research backend')
+  await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeDisabled()
+  completeFirstRequest()
+  await expect(page.getByText('Backend unavailable')).toBeVisible()
+  await page.getByRole('button', { name: 'Retry connection' }).click()
+  await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeEnabled()
+})

@@ -1,4 +1,4 @@
-export const API = (import.meta.env.VITE_API_URL ?? (import.meta.env.DEV ? 'http://localhost:8000' : '')).replace(/\/$/, '')
+export const API = (import.meta.env.VITE_API_URL ?? (import.meta.env.DEV ? 'http://localhost:8000' : '/api')).replace(/\/$/, '')
 export const DESIGN_PREVIEW = import.meta.env.DEV && import.meta.env.VITE_DESIGN_PREVIEW === '1'
 
 export class ApiError extends Error {

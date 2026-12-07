@@ -23,12 +23,12 @@ function HealthList() {
     [Server, 'Neon PostgreSQL', health.data?.database],
     [Activity, 'Research worker', health.data?.worker],
     [Workflow, 'OpenRouter free inference', health.data?.openrouter],
-    [Globe2, 'SearXNG discovery', health.data?.search],
+    [Globe2, 'Keenable discovery', health.data?.search],
   ] as const
   return <><div className="health-list">{entries.map(([Icon, name, online]) => <div key={name}>
     <span><Icon size={16}/>{name}</span><span className={'health ' + (online ? 'online' : '')}><i/>
       {DESIGN_PREVIEW ? 'Preview only' : health.isError ? 'Unknown' : online === undefined ? 'Checking' : online ? 'Connected' : 'Unavailable'}</span>
-  </div>)}</div><ErrorText error={health.error}/><button className="text-button" disabled={health.isFetching} onClick={() => void health.refetch()}>Check connections</button></>
+  </div>)}</div>{health.data?.search_message && <p className="field-note" role="status">{health.data.search_message}</p>}<ErrorText error={health.error}/><button className="text-button" disabled={health.isFetching} onClick={() => void health.refetch()}>Check connections</button></>
 }
 
 export function Dashboard({ preferences }: { preferences: Preferences }) {
@@ -132,7 +132,7 @@ export function NewResearch({ preferences }: { preferences: Preferences }) {
         <details className="advanced"><summary>Advanced settings</summary>
           <SelectField<Model> label="Generation model" value={model} onChange={setModel}
             options={[{ value: 'default', label: 'Default model' }, { value: 'alternative', label: 'Alternative model' }]}/>
-          <label className="check"><input type="checkbox" checked={web} onChange={event => setWeb(event.target.checked)}/> Enable SearXNG discovery</label>
+          <label className="check"><input type="checkbox" checked={web} onChange={event => setWeb(event.target.checked)}/> Enable Keenable discovery</label>
         </details>
         <ErrorText error={create.error}/>
         <button className="button primary" disabled={create.isPending}><Workflow size={16}/>{create.isPending ? 'Queuing…' : 'Generate plan'}</button>

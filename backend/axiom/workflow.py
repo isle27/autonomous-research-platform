@@ -227,12 +227,10 @@ def discover(state, runtime):
             runtime.control()
             try:
                 candidates.extend(runtime.operation(
-                    "tool", "searxng.search",
-                    lambda: tools.search(runtime.config.searxng_base_url, query, maximum * 2,
-                                         **({"headers": runtime.config.searxng_headers}
-                                            if getattr(runtime.config, "searxng_headers", None) else {})), query=query))
-            except (httpx.HTTPError, ValueError, KeyError, TypeError):
-                failures.append({"target": query, "reason": "Search unavailable. Supply public source URLs to proceed."})
+                    "tool", "keenable.search",
+                    lambda: tools.search(runtime.config, query, maximum * 2), query=query))
+            except tools.SearchUnavailable as error:
+                failures.append({"target": query, "reason": f"{error} Supply public source URLs to proceed."})
                 break
     candidates = list(dict.fromkeys(candidates))
 

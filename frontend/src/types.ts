@@ -45,6 +45,6 @@ export type Detail = Project & {
   evaluations: { id: number; created_at: string; data: Record<string, unknown> }[]
 }
 export type Health = { database: boolean; worker: boolean; openrouter: boolean; search: boolean; models: Record<Model, string>;
-  available_models: string[]; inference_message?: string; input_byte_limit: number; timeout_seconds: number;
+  available_models: string[]; inference_message?: string; search_message?: string | null; input_byte_limit: number; timeout_seconds: number;
   quota?: { user: { used: number; limit: number }; global: { used: number; limit: number }; reset_at: string } }
 

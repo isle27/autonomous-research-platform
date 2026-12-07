@@ -35,15 +35,12 @@ def validate():
     config = settings()
     if config.app_env != "production":
         raise ConfigurationError("APP_ENV must be production on Render.")
-    for name, origin in (("FRONTEND_ORIGIN", config.frontend_origin),
-                         ("CUSTOM_FRONTEND_ORIGIN", config.custom_frontend_origin)):
-        if origin and not public_https(origin):
-            raise ConfigurationError(f"{name} must be a publicly reachable HTTPS frontend origin.")
-    if not public_https(config.searxng_base_url):
-        raise ConfigurationError("SEARXNG_BASE_URL must be the public HTTPS search gateway URL.")
-    token = config.searxng_bearer_token.get_secret_value()
+    for origin in config.frontend_origins:
+        if not public_https(origin):
+            raise ConfigurationError("FRONTEND_ORIGIN and CUSTOM_FRONTEND_ORIGIN must use public HTTPS hosts.")
+    token = config.keenable_api_key.get_secret_value()
     if not token or any(not 33 <= ord(char) <= 126 for char in token):
-        raise ConfigurationError("SEARXNG_BEARER_TOKEN must contain the Caddy gateway token without whitespace.")
+        raise ConfigurationError("KEENABLE_API_KEY is required and must contain no whitespace.")
     if not config.openrouter_api_key.get_secret_value().strip():
         raise ConfigurationError("OPENROUTER_API_KEY is required.")
     try:

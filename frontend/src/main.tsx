@@ -5,7 +5,7 @@ import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from '@tan
 import { Activity, BookOpen, FlaskConical, House, LogOut, Menu, Moon, Plus, Settings, Sun, X } from 'lucide-react'
 import { domAnimation, LazyMotion, m, MotionConfig, useReducedMotion } from 'motion/react'
 import { ApiError, DESIGN_PREVIEW, request } from './api'
-import { Brand, ErrorText, FlowField, Loading } from './ui'
+import { Brand, ErrorText, FlowField } from './ui'
 import { Dashboard, Library, NewResearch, SettingsPage, Laboratory } from './pages'
 import { Workspace } from './workspace'
 import type { Account } from './types'
@@ -25,7 +25,12 @@ function ThemeButton({ dark, pending, onToggle }: { dark: boolean; pending: bool
   </button>
 }
 
-function Authentication({ onSuccess }: { onSuccess: () => Promise<void> }) {
+function Authentication({ onSuccess, connecting, connectionError, onRetry }: {
+  onSuccess: () => Promise<void>
+  connecting: boolean
+  connectionError: unknown
+  onRetry: () => void
+}) {
   const [register, setRegister] = useState(false)
   const [error, setError] = useState<unknown>()
   const [busy, setBusy] = useState(false)
@@ -36,8 +41,14 @@ function Authentication({ onSuccess }: { onSuccess: () => Promise<void> }) {
       {DESIGN_PREVIEW && <a className="text-button" href="/">Back to design preview</a>}
       <h1>{register ? 'Create your account' : 'Welcome to Axiom'}</h1>
       <p>{register ? 'Open a private research workspace.' : 'Sign in to access your research workspace.'}</p>
+      {connecting && <p className="field-note" role="status">Connecting to the research backend. After inactivity, this can take about a minute.</p>}
+      {!connecting && Boolean(connectionError) && <>
+        <ErrorText error={connectionError}/>
+        <button className="text-button" onClick={onRetry}>Retry connection</button>
+      </>}
       <form onSubmit={async event => {
         event.preventDefault()
+        if (connecting || connectionError) return
         const form = new FormData(event.currentTarget)
         setBusy(true); setError(undefined)
         try {
@@ -50,7 +61,7 @@ function Authentication({ onSuccess }: { onSuccess: () => Promise<void> }) {
         <label>Password<input type="password" name="password" required minLength={10} maxLength={128}
           autoComplete={register ? 'new-password' : 'current-password'} placeholder="At least 10 characters"/></label>
         <ErrorText error={error}/>
-        <button className="button primary" disabled={busy}>{busy ? 'Connecting…' : register ? 'Create account' : 'Sign in'}</button>
+        <button className="button primary" disabled={busy || connecting || Boolean(connectionError)}>{busy ? 'Connecting…' : register ? 'Create account' : 'Sign in'}</button>
       </form>
       <p className="auth-switch">{register ? 'Already have an account?' : 'New to Axiom?'} <button className="text-button" onClick={() => { setRegister(!register); setError(undefined) }}>{register ? 'Sign in' : 'Create an account'}</button></p>
     </div></section>
@@ -128,16 +139,18 @@ function App() {
       client.setQueryData<Account | null>(['me'], previous => previous ? { ...previous, preferences } : previous)
     } catch (err) { setError(err) } finally { setSavingTheme(false) }
   }}/>
-  if (account.isPending) return <Loading/>
   if (!account.data || (account.error instanceof ApiError && account.error.status === 401)) {
-    if (account.data === null || (account.error instanceof ApiError && account.error.status === 401)) {
-      return <Authentication onSuccess={async () => {
+    const signedOut = account.data === null || (account.error instanceof ApiError && account.error.status === 401)
+    return <Authentication
+      connecting={account.isFetching}
+      connectionError={signedOut ? undefined : account.error}
+      onRetry={() => void account.refetch()}
+      onSuccess={async () => {
         const result = await account.refetch()
         if (result.error) throw result.error
         if (location.pathname === '/sign-in') navigate('/', { replace: true })
-      }}/>
-    }
-    return <main className="connection"><Brand/><ErrorText error={account.error}/><button className="button" onClick={() => void account.refetch()}>Retry connection</button></main>
+      }}
+    />
   }
   const currentAccount = account.data
   return <MotionConfig reducedMotion={reduce ? 'always' : 'user'}><LazyMotion features={domAnimation}>

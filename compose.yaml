@@ -4,7 +4,6 @@ services:
     build: ./backend
     env_file: .env
     environment:
-      SEARXNG_BASE_URL: ${COMPOSE_SEARXNG_BASE_URL:-http://searxng:8080}
       LANGSMITH_TRACING: "false"
       LANGCHAIN_TRACING_V2: "false"
     ports:
@@ -14,20 +13,8 @@ services:
     build: ./backend
     env_file: .env
     environment:
-      SEARXNG_BASE_URL: ${COMPOSE_SEARXNG_BASE_URL:-http://searxng:8080}
       LANGSMITH_TRACING: "false"
       LANGCHAIN_TRACING_V2: "false"
     command: ["python", "-m", "axiom.worker"]
     restart: unless-stopped
     stop_grace_period: 35s
-  searxng:
-    image: ghcr.io/searxng/searxng:2026.11.23-a7163d091
-    environment:
-      SEARXNG_SECRET: ${SEARXNG_SECRET:?Set SEARXNG_SECRET in .env}
-      FORCE_OWNERSHIP: "false"
-    volumes:
-      - ./infra/searxng/settings.yml:/etc/searxng/settings.yml:ro
-    ports:
-      - "127.0.0.1:8080:8080"
-    restart: unless-stopped
-

@@ -2,7 +2,7 @@
 
 A private research workbench for turning a question into an inspectable, citation-backed report. Axiom gives a team of specialized agents a bounded assignment, pauses for approval, and records the evidence and execution history you need to review the result.
 
-Research assistants often return a polished answer before the reader can see which sources were retrieved, what failed, or how claims were checked. Axiom makes those details part of the deliverable. It uses OpenRouter's verified free models for inference, SearXNG for discovery, and one isolated Neon PostgreSQL schema for persistence.
+Research assistants often return a polished answer before the reader can see which sources were retrieved, what failed, or how claims were checked. Axiom makes those details part of the deliverable. It uses OpenRouter's verified free models for inference, Keenable for discovery, and one isolated Neon PostgreSQL schema for persistence.
 
 ## What you can do
 
@@ -23,7 +23,7 @@ flowchart LR
     Worker["Independent Python worker"] -->|"Queue, event trace, checkpoints"| Neon
     Worker --> Graph["LangGraph supervisor"]
     Graph -->|"Sequential structured prompts"| OpenRouter["OpenRouter free models"]
-    Graph -->|"Search queries"| Search["Private SearXNG"]
+    Graph -->|"Search queries"| Search["Keenable REST API"]
     Graph -->|"Pinned HTTP(S) and Trafilatura"| Sources["Public source pages"]
     API --> Export["ReportLab / Markdown / JSON"]
 ```
@@ -44,7 +44,7 @@ flowchart TD
 | Agent | Responsibility and tools |
 | --- | --- |
 | Planning | Generates structured scope, questions, and queries through OpenRouter. |
-| Research | Searches SearXNG and retrieves and extracts selected public webpages. It records retrieval failures, deduplicates by resolved URL and content hash, and persists each round’s retrieval progress. |
+| Research | Searches Keenable and retrieves and extracts selected public webpages. It records retrieval failures, deduplicates by resolved URL and content hash, and persists each round’s retrieval progress. |
 | Analysis | Proposes evidence-backed claims, information gaps, comparisons, and bounded numerical comparisons. |
 | Verification | Judges whether evidence supports each proposed claim and flags unsupported or contradictory findings. A separate exact-quotation check enforces citation integrity. |
 | Writing | Selects supported claims for the summary and produces inference and limitations. The application builds references from collected records and computes arithmetic only when its operands appear in accepted quotations. |
@@ -61,7 +61,7 @@ The attempt cap includes retries and is persisted before requests. The worker us
 
 If a free model is unavailable, times out, or hits a rate limit, the worker pauses the project. Use **Resume** to retry the same stage when inference is available. Prior approval, sources and completed steps remain in the LangGraph checkpoint. Invalid model output after evidence collection can still use the existing deterministic recovery and report its limitations.
 
-**Stack**  React, TypeScript, Vite, Tailwind CSS, Motion, Lucide, TanStack Query, Recharts / FastAPI, LangGraph, Pydantic, SQLAlchemy, Alembic, Psycopg, HTTPX / Neon, OpenRouter, SearXNG, Trafilatura, ReportLab / Docker Compose, GitHub Actions, Pytest, Vitest, Playwright.
+**Stack**  React, TypeScript, Vite, Tailwind CSS, Motion, Lucide, TanStack Query, Recharts / FastAPI, LangGraph, Pydantic, SQLAlchemy, Alembic, Psycopg, HTTPX / Neon, OpenRouter, Keenable, Trafilatura, ReportLab / Docker Compose, GitHub Actions, Pytest, Vitest, Playwright.
 
 A free OpenRouter API key is required only for live inference. Python direct dependencies and the npm dependency tree are pinned.
 
@@ -82,11 +82,11 @@ Use a fresh PowerShell terminal for regular startup, or remove `VITE_DESIGN_PREV
 
 ## Windows PowerShell setup
 
-Use Python 3.13, Node 24, Git, and Docker Compose if running the included SearXNG service. From the repository root, create the ignored environment file and generate keys. Copy the first value into `APP_SECRET_KEY` and the second into `SEARXNG_SECRET` locally.
+Use Python 3.13, Node 24, and Git. From the repository root, create the ignored environment file and copy the generated secret into `APP_SECRET_KEY`.
 
 ```powershell
 Copy-Item .env.example .env
-py -3.13 -c "import secrets; print(secrets.token_urlsafe(48)); print(secrets.token_urlsafe(48))"
+py -3.13 -c "import secrets; print(secrets.token_urlsafe(48))"
 notepad .env
 py -3.13 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r backend\requirements.txt
@@ -103,13 +103,6 @@ Push-Location backend
 ..\.venv\Scripts\python.exe -m alembic upgrade head
 ..\.venv\Scripts\python.exe -m axiom.migrate
 Pop-Location
-```
-
-Start search if you want web discovery:
-
-```powershell
-docker compose up -d searxng
-Invoke-RestMethod 'http://localhost:8080/search?q=python&format=json'
 ```
 
 Open three PowerShell terminals in the repository root.
@@ -135,19 +128,7 @@ Open [Axiom Research locally](http://localhost:5173), create an account, and che
 
 ### Search and OpenRouter
 
-The included SearXNG service listens on loopback for native local development and on the Compose service network for container use. Its [settings](infra/searxng/settings.yml) enable JSON for the private API and use DuckDuckGo's public search without an API key. For another private installation, set `SEARXNG_BASE_URL` for local startup or `COMPOSE_SEARXNG_BASE_URL` for the container services. If discovery is unavailable, supply public URLs and turn off **Enable SearXNG discovery** in the research form. Discovery, lookup, and extraction issues appear in the workspace and report. [SearXNG JSON search API](https://docs.searxng.org/dev/search_api.html) · [SearXNG Docker installation](https://docs.searxng.org/admin/installation-docker.html)
-
-On Windows without Docker or WSL, run the checked-in launcher from the repository root after installing the backend dependencies. It installs the pinned upstream source into a separate environment under `.venv`, applies a local Windows import compatibility fix, and serves the JSON API through Waitress on loopback. Keep `SEARXNG_BASE_URL=http://localhost:8080` in the backend `.env`.
-
-```powershell
-# First start and dependency installation
-.\.venv\Scripts\python.exe .\infra\searxng\start_windows.py --install
-# Subsequent starts
-.\.venv\Scripts\python.exe .\infra\searxng\start_windows.py
-# Run in a separate terminal to verify search
-Invoke-RestMethod 'http://127.0.0.1:8080/search?q=Python%20(programming%20language)&format=json' |
-  Select-Object -ExpandProperty results | Select-Object -First 3 title,url,engines
-```
+Create a key on [Keenable](https://app.keenable.ai) and set `KEENABLE_API_KEY` in the ignored backend `.env`. Keep the account on its free allowance without adding a payment method. The standard allowance is 100,000 requests per month at 10 requests per second per organization. Some signup email domains receive 1,000 requests per month without a card. The health check spends one search request. If discovery is unavailable, supply public URLs and turn off **Enable Keenable discovery**. Discovery and extraction failures appear in the workspace and report. [Keenable pricing and restrictions](https://docs.keenable.ai/pricing)
 
 Put `OPENROUTER_API_KEY` in the backend's ignored `.env`. Restart the API and worker after changing the key or model configuration. Never add it to Vercel, browser storage, or a `VITE_` variable. OpenRouter is the sole inference endpoint, so model requests leave the backend and go to OpenRouter with the minimal prompt and evidence needed for each stage.
 
@@ -206,7 +187,7 @@ Pop-Location
 
 The browser suite serves the actual Vite build and intercepts backend requests with labeled test data. The opt-in Neon test reopens PostgreSQL checkpoints and tests persistence and ownership. The opt-in live test runs against a real API and worker and verifies that a public source provides the cited excerpts. Each integration test creates disposable accounts and projects in the Axiom schema. Use a development deployment for these tests.
 
-To exercise live discovery as well, run the live test with the following values for the local Axiom instance on ports 8014 and 5174. This starts with an empty source list and requires a recorded SearXNG call and a citation tied to retrieved evidence.
+To exercise live discovery as well, run the live test with the following values for the local Axiom instance on ports 8014 and 5174. This starts with an empty source list and requires a recorded Keenable call and a citation tied to retrieved evidence.
 
 ```powershell
 Push-Location backend
@@ -228,7 +209,7 @@ For the Vercel Hobby and Render Free deployment, use the [Render deployment guid
 
 ### Self-host the API and worker
 
-Allow outbound HTTPS from the backend and worker to OpenRouter. Keep SearXNG bound to loopback or a private container network. Provide the free OpenRouter key in the backend environment only.
+Allow outbound HTTPS from the API and worker to OpenRouter and Keenable. Set both API keys only in the backend environment.
 
 On the HTTPS backend host, provide the same `.env` with `APP_ENV=production`, the production frontend origin, the direct Neon URL, and independent secrets. Build and initialize before starting services:
 
@@ -258,9 +239,7 @@ location / {
 
 ### Vercel frontend
 
-Set the Vercel project root to `frontend`, framework preset to Vite, build command to `npm run build`, and output directory to `dist`. The included [Vercel configuration](frontend/vercel.json) provides SPA routing on direct navigation. Set `VITE_API_URL` at build time, including `https://` for a separate public API origin. Never add the database URL or application secret to Vercel variables.
-
-Use HTTPS origins on the same site, such as `research.example.org` and `api.example.org`, for the Secure, HttpOnly, SameSite=Lax session cookie. Set `FRONTEND_ORIGIN` to the exact frontend origin. If using only a Vercel-provided hostname, a same-origin reverse proxy or an external rewrite for `/api/:path*` before the SPA rewrite can forward to your backend, with `VITE_API_URL=/api`. Verify that the proxy preserves session cookies, origin checks, and incremental SSE delivery. The app reconnects using event IDs and falls back to polling if the event stream is temporarily unavailable. The frontend can use Vercel’s free tier, and the API and worker can run on an existing host. [Vercel rewrites](https://vercel.com/docs/rewrites)
+Use the [deployment guide](DEPLOYMENT.md) for the exact Render and Vercel settings, including the same-origin API rewrite and custom domain allowlist.
 
 ## Security and limits
 

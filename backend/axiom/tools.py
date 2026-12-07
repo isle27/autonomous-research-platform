@@ -100,27 +100,67 @@ def extract(body, url, content_type="text/html"):
             "published": date, "author": (author or "")[:200]}
 
 
-def search(base_url, query, limit, *, headers=None):
-    with httpx.Client(timeout=12, trust_env=False) as client:
-        with client.stream("GET", base_url.rstrip("/") + "/search",
-                           params={"q": query, "format": "json"}, headers=headers) as response:
-            response.raise_for_status()
-            body = bytearray()
-            for chunk in response.iter_bytes():
-                body.extend(chunk)
-                if len(body) > MAX_BYTES:
-                    raise ValueError("Search response exceeded size limit")
-    payload = json.loads(body)
+class SearchUnavailable(Exception):
+    """A discovery error with a message safe to store in research reports."""
+
+
+def search(config, query, limit, *, timeout=12):
+    key = config.keenable_api_key.get_secret_value()
+    if not key:
+        raise SearchUnavailable("Keenable discovery is not configured.")
+    messages = {
+        401: "Keenable rejected the search credentials.",
+        402: "The Keenable search allowance is exhausted.",
+        403: "Keenable denied access to search.",
+        429: "Keenable is rate limiting searches. Try again later.",
+    }
+    try:
+        with httpx.Client(timeout=timeout, trust_env=False) as client:
+            with client.stream(
+                "POST", "https://api.keenable.ai/v1/search",
+                headers={"X-API-Key": key},
+                json={"query": query, "max_results": limit, "disable_cards": True},
+            ) as response:
+                if response.status_code in messages:
+                    raise SearchUnavailable(messages[response.status_code])
+                response.raise_for_status()
+                body = bytearray()
+                for chunk in response.iter_bytes():
+                    body.extend(chunk)
+                    if len(body) > MAX_BYTES:
+                        raise SearchUnavailable("Keenable returned an oversized response.")
+    except httpx.TimeoutException:
+        raise SearchUnavailable("The Keenable search timed out. Try again later.") from None
+    except httpx.HTTPError:
+        raise SearchUnavailable("Keenable search is temporarily unavailable.") from None
+
+    try:
+        payload = json.loads(body)
+    except (ValueError, UnicodeError):
+        raise SearchUnavailable("Keenable returned an invalid response.") from None
     if not isinstance(payload, dict) or not isinstance(payload.get("results"), list):
-        raise ValueError("Unexpected search response")
+        raise SearchUnavailable("Keenable returned an invalid response.")
     urls = []
     for item in payload["results"][:limit]:
         candidate = item.get("url") if isinstance(item, dict) else None
-        if isinstance(candidate, str) and len(candidate) <= 1800:
-            urls.append(candidate)
-    if not urls and payload.get("unresponsive_engines"):
-        raise ValueError("Discovery engines did not return results")
+        if not isinstance(candidate, str):
+            continue
+        try:
+            urls.append(source_url(candidate))
+        except ValueError:
+            continue
+    if payload["results"] and not urls:
+        raise SearchUnavailable("Keenable returned no usable source URLs.")
     return urls
+
+
+def search_connectivity(config):
+    try:
+        if search(config, "NOAA global atmospheric carbon dioxide trends", 1, timeout=3):
+            return True, None
+        return False, "Keenable returned no sources for the connectivity check."
+    except SearchUnavailable as error:
+        return False, str(error)
 
 
 def excerpt(content, terms):
