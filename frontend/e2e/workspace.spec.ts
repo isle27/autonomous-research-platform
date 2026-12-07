@@ -312,7 +312,7 @@ test('desktop overview renders without horizontal overflow and profiles ambient 
 })
 
 
-test('keeps the sign-in form hidden through a cold start and enables it after a confirmed 401', async ({ page }) => {
+test('shows backend connection and retry feedback on the sign-in page', async ({ page }) => {
   let completeFirstRequest!: () => void
   const firstRequest = new Promise<void>(resolve => { completeFirstRequest = resolve })
   let requests = 0
@@ -323,18 +323,19 @@ test('keeps the sign-in form hidden through a cold start and enables it after a 
     return respond(route, { detail: 'Sign in to continue.' }, 401)
   })
   await page.goto('/')
-  await expect(page.getByRole('heading', { name: 'Checking your session' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Welcome to Axiom' })).toBeVisible()
   await expect(page.getByRole('status')).toContainText('Connecting to the research backend')
-  await expect(page.getByLabel('Email address')).toHaveCount(0)
+  await expect(page.getByLabel('Email address')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeDisabled()
   completeFirstRequest()
   await expect(page.getByRole('alert')).toHaveText('Backend unavailable')
-  await expect(page.getByLabel('Email address')).toHaveCount(0)
+  await expect(page.getByLabel('Email address')).toBeVisible()
   await page.getByRole('button', { name: 'Retry connection' }).click()
   await expect(page.getByRole('heading', { name: 'Welcome to Axiom' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeEnabled()
 })
 
-test('returning users reach the dashboard without mounting the sign-in form', async ({ page }) => {
+test('refreshing and navigating preserve an active browser session', async ({ page }) => {
   await installApi(page)
   let completeSessionCheck!: () => void
   const sessionCheck = new Promise<void>(resolve => { completeSessionCheck = resolve })
@@ -343,12 +344,16 @@ test('returning users reach the dashboard without mounting the sign-in form', as
     await route.fallback()
   })
   await page.goto('/')
-  await expect(page.getByRole('heading', { name: 'Checking your session' })).toBeVisible()
-  await expect(page.getByLabel('Email address')).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: 'Welcome to Axiom' })).toBeVisible()
+  await expect(page.getByRole('status')).toContainText('Connecting to the research backend')
   await expect(page.getByRole('navigation', { name: 'Main navigation' })).toHaveCount(0)
   completeSessionCheck()
   await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible()
   await expect(page.getByLabel('Email address')).toHaveCount(0)
+  await page.getByRole('link', { name: 'Research library' }).click()
+  await expect(page.getByRole('heading', { name: 'Research library' })).toBeVisible()
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'Research library' })).toBeVisible()
 })
 
 for (const expired of [false, true]) {

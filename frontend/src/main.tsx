@@ -25,25 +25,13 @@ function ThemeButton({ dark, pending, onToggle }: { dark: boolean; pending: bool
   </button>
 }
 
-function CheckingSession({ error, connecting, offline, onRetry }: {
-  error: unknown
+function Authentication({ onSuccess, connecting, offline, connectionError, onRetry }: {
+  onSuccess: () => Promise<void>
   connecting: boolean
   offline: boolean
+  connectionError: unknown
   onRetry: () => void
 }) {
-  return <main className="auth-scene">
-    <header><Brand/></header>
-    <FlowField variant="auth"/>
-    <section className="auth-entry"><div className="auth-inner">
-      <h1>Checking your session</h1>
-      {offline ? <p role="status">Waiting for an internet connection.</p> :
-        connecting || !error ? <p role="status">Connecting to the research backend. After inactivity, this can take about a minute.</p> :
-          <><ErrorText error={error}/><button className="text-button" onClick={onRetry}>Retry connection</button></>}
-    </div></section>
-  </main>
-}
-
-function Authentication({ onSuccess }: { onSuccess: () => Promise<void> }) {
   const [register, setRegister] = useState(false)
   const [error, setError] = useState<unknown>()
   const [busy, setBusy] = useState(false)
@@ -54,8 +42,13 @@ function Authentication({ onSuccess }: { onSuccess: () => Promise<void> }) {
       {DESIGN_PREVIEW && <a className="text-button" href="/">Back to design preview</a>}
       <h1>{register ? 'Create your account' : 'Welcome to Axiom'}</h1>
       <p>{register ? 'Open a private research workspace.' : 'Sign in to access your research workspace.'}</p>
+      {offline ? <p className="field-note" role="status">Waiting for an internet connection.</p> :
+        connecting ? <p className="field-note" role="status">Connecting to the research backend. After inactivity, this can take about a minute.</p> :
+          Boolean(connectionError) && <><ErrorText error={connectionError}/>
+            <button className="text-button" onClick={onRetry}>Retry connection</button></>}
       <form onSubmit={async event => {
         event.preventDefault()
+        if (connecting || offline || connectionError) return
         const form = new FormData(event.currentTarget)
         setBusy(true); setError(undefined)
         try {
@@ -68,7 +61,7 @@ function Authentication({ onSuccess }: { onSuccess: () => Promise<void> }) {
         <label>Password<input type="password" name="password" required minLength={10} maxLength={128}
           autoComplete={register ? 'new-password' : 'current-password'} placeholder="At least 10 characters"/></label>
         <ErrorText error={error}/>
-        <button className="button primary" disabled={busy}>{busy ? 'Connecting…' : register ? 'Create account' : 'Sign in'}</button>
+        <button className="button primary" disabled={busy || connecting || offline || Boolean(connectionError)}>{busy ? 'Connecting…' : register ? 'Create account' : 'Sign in'}</button>
       </form>
       <p className="auth-switch">{register ? 'Already have an account?' : 'New to Axiom?'} <button className="text-button" onClick={() => { setRegister(!register); setError(undefined) }}>{register ? 'Sign in' : 'Create an account'}</button></p>
     </div></section>
@@ -167,17 +160,18 @@ function App() {
       client.setQueryData<Account | null>(['me'], previous => previous ? { ...previous, preferences } : previous)
     } catch (err) { setError(err) } finally { setSavingTheme(false) }
   }}/>
-  if (currentAccount === undefined) {
-    return <CheckingSession error={account.error} connecting={account.isFetching}
-      offline={account.isPaused} onRetry={() => void account.refetch()}/>
-  }
-  if (currentAccount === null) {
-    return <Authentication onSuccess={async () => {
-      const result = await account.refetch()
-      if (result.error) throw result.error
-      if (!result.data) throw new Error('The session could not be established. Please sign in again.')
-      if (location.pathname === '/sign-in') navigate('/', { replace: true })
-    }}/>
+  if (!currentAccount) {
+    return <Authentication
+      connecting={currentAccount === undefined && account.isFetching}
+      offline={currentAccount === undefined && account.isPaused}
+      connectionError={currentAccount === undefined ? account.error : undefined}
+      onRetry={() => void account.refetch()}
+      onSuccess={async () => {
+        const result = await account.refetch()
+        if (result.error) throw result.error
+        if (!result.data) throw new Error('The session could not be established. Please sign in again.')
+        if (location.pathname === '/sign-in') navigate('/', { replace: true })
+      }}/>
   }
   return <MotionConfig reducedMotion={reduce ? 'always' : 'user'}><LazyMotion features={domAnimation}>
     <a className="skip" href="#main">Skip to content</a><div className="shell">

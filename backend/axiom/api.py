@@ -32,6 +32,7 @@ from .db import rate_limits, sessions, users
 from .worker import WORKER_LOCK, run, transition
 
 COOKIE = "axiom_session"
+SESSION_LIFETIME = timedelta(hours=12)
 PASSWORDS = PasswordHasher(time_cost=3, memory_cost=32_768, parallelism=2)
 DUMMY = PASSWORDS.hash(secrets.token_hex(32))
 TERMINAL = {"completed", "failed", "cancelled", "rejected"}
@@ -125,7 +126,9 @@ def create_app(embed_worker=False):
         return JSONResponse({"detail": detail}, status_code=422)
 
     def digest(token):
-        return hmac.new(config.app_secret_key.get_secret_value().encode(), token.encode(), hashlib.sha256).hexdigest()
+        # Keep previously issued persistent tokens outside the browser-session namespace.
+        return hmac.new(config.app_secret_key.get_secret_value().encode(),
+                        f"browser-session:{token}".encode(), hashlib.sha256).hexdigest()
 
     def limit(key, maximum):
         window = int(time.time()) // 60
@@ -187,8 +190,8 @@ def create_app(embed_worker=False):
             if previous and len(previous) <= 100:
                 conn.execute(delete(sessions).where(sessions.c.digest == digest(previous)))
             conn.execute(sessions.insert().values(digest=digest(token), user_id=identity,
-                         expires=datetime.now(timezone.utc) + timedelta(days=7)))
-        response.set_cookie(COOKIE, token, max_age=7 * 86400, httponly=True, secure=config.app_env == "production",
+                         expires=datetime.now(timezone.utc) + SESSION_LIFETIME))
+        response.set_cookie(COOKIE, token, httponly=True, secure=config.app_env == "production",
                             samesite="lax")
         return {"id": identity, "email": email}
 

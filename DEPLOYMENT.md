@@ -63,8 +63,10 @@ The external rewrite in `frontend/vercel.json` forwards `/api/*` to `https://aut
 
 ## 4. Verify the deployment
 
+Axiom issues a browser-session cookie with no persistent expiry and enforces a 12-hour absolute lifetime on the server. Browsers that restore session cookies can resume the same session within that window. Logout revokes the server session immediately. Users with an older persistent cookie need to sign in again after deploying this change.
+
 1. Check `GET /healthz` on Render and `GET /api/ready` on the frontend hostname. Readiness should report that Neon is connected and migrations are ready.
-2. Open the custom frontend domain in a browser. Check that its initial connection status appears promptly and that signing in and reloading retain the session. In the browser Network panel, sign-in should call `/api/auth/login` on the frontend domain with the exact browser `Origin`. A 403 with `Request origin is not authorized.` means the Origin received by Render is missing or absent from its explicit allowlist. Verify `CUSTOM_FRONTEND_ORIGIN` for the final hostname after redirects and redeploy Render. Keep the same-origin rewrite and session security settings.
+2. Open the custom frontend domain in a browser. Check that the sign-in page shows startup connection status. Confirm that refreshing and navigating retain an active session, a fresh browser context opens at sign-in, and logout invalidates the session. In the browser Network panel, sign-in should call `/api/auth/login` on the frontend domain with the exact browser `Origin`. A 403 with `Request origin is not authorized.` means the Origin received by Render is missing or absent from its explicit allowlist. Verify `CUSTOM_FRONTEND_ORIGIN` for the final hostname after redirects and redeploy Render. Keep the same-origin rewrite and session security settings.
 3. In **System health**, check that Keenable is connected. Start research with discovery enabled and an empty source list, approve the plan, and confirm the trace includes `keenable.search`. Verify that report citations refer to extracted evidence and export the PDF.
 4. On an isolated deployment, the live test exercises registration, approval, discovery, citation checks, and PDF export.
 
